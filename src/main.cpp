@@ -8,7 +8,7 @@
 // cuadrado -> VCA -> delay), sonando siempre. Controles: I4 = frecuencia del LFO,
 // I3 = profundidad FM, I2 = frecuencia base del VCO, C0/S0 = tiempo de delay,
 // C6/S6 = feedback de delay, I5 = nivel/volumen.
-// Sin botones ni OLED. El motor prioriza caracter analogico y baja aspereza digital.
+// El motor prioriza caracter analogico y baja aspereza digital.
 
 constexpr i2s_port_t I2S_PORT = I2S_NUM_0;
 constexpr int I2S_BCK_PIN = 13;
@@ -30,9 +30,9 @@ constexpr uint8_t MUX_CH_VCA_LEVEL = 5;       // I5/C5
 constexpr uint8_t MUX_CH_DELAY_FEEDBACK = 6;  // C6/S6
 constexpr uint8_t MUX_CH_SAMPLE_LEVEL = 7;    // I7/C7
 constexpr uint8_t MUX_CH_SAMPLE_TEMPO = 8;    // I8/C8
-constexpr int BTN_RED_PIN = 4;          // Rojo: cambia forma de onda del LFO
+constexpr int BTN_RED_PIN = 4;          // Rojo: compuerta manual (mantener)
 constexpr int BTN_WHITE_PIN = 21;       // Blanco: alterna modo AUTO/MANUAL
-constexpr int BTN_BLUE_PIN = 22;        // Azul: compuerta manual (mantener)
+constexpr int BTN_BLUE_PIN = 22;        // Azul: cambia forma de onda del LFO
 constexpr int BTN_GREEN_PIN = 23;       // Verde: dispara reproduccion WAV desde SD
 
 constexpr int SD_CS_PIN = 33;
@@ -45,13 +45,14 @@ constexpr int SAMPLE_RATE = 44100;
 constexpr int BUFFER_SIZE = 512;
 constexpr uint32_t CONTROL_UPDATE_MS = 12;
 constexpr uint32_t DEBOUNCE_MS = 60;
-constexpr uint32_t BLUE_LONG_PRESS_MS = 2000;
+constexpr uint32_t RED_LONG_PRESS_MS = 2000;
 constexpr uint32_t GREEN_LONG_PRESS_MS = 2000;
 constexpr uint16_t SAMPLE_SD_BLOCK_BYTES = 1536;
 constexpr uint16_t SAMPLE_RING_CAPACITY = 1024;
 constexpr uint16_t SAMPLE_RING_LOW_WATER = 512;
 constexpr uint16_t SAMPLE_PREROLL_SAMPLES = 256;
-constexpr float SAMPLE_MIX_GAIN = 0.5f;
+constexpr uint16_t SAMPLE_ANALYSIS_BLOCK_BYTES = 512;
+constexpr float SAMPLE_TARGET_RMS = 0.70f;
 constexpr float SAMPLE_FADE_MS = 10.0f;
 constexpr float SAMPLE_FADE_STEP = 1.0f / ((SAMPLE_FADE_MS * SAMPLE_RATE / 1000.0f) > 1.0f ? (SAMPLE_FADE_MS * SAMPLE_RATE / 1000.0f) : 1.0f);
 constexpr float SAMPLE_OUTPUT_SMOOTH_ALPHA = 0.72f;
@@ -65,7 +66,7 @@ constexpr float SAMPLE_FAST_AA_ALPHA_BASE = 0.42f;
 constexpr float SAMPLE_FAST_AA_ALPHA_MIN = 0.20f;
 constexpr float SAMPLE_FAST_AA_BLEND_MAX = 0.42f;
 constexpr float SAMPLE_SRC_STEP_MIN = 0.5f;
-constexpr float SAMPLE_SRC_STEP_MAX = 1.18f;
+constexpr float SAMPLE_SRC_STEP_MAX = 1.5f;
 constexpr uint32_t BUTTON_CONTROL_SUPPRESS_MS = 140;
 
 // Filtros de lectura/control para minimizar zipper noise.
@@ -81,21 +82,16 @@ constexpr uint16_t MUX_INTER_SAMPLE_US = 60;
 constexpr uint8_t MUX_DUMMY_READS = 3;
 constexpr uint8_t MUX_AVG_SAMPLES = 8;
 
-// Rangos ampliados de controles:
-// I4: 0.0001..50 Hz, I3: -100..300 %, I2: 50..4000 Hz.
-constexpr float LFO_RATE_MIN_HZ = 0.0001f;
-constexpr float LFO_RATE_MAX_HZ = 50.0f;
-constexpr float VCO_BASE_MIN_HZ = 50.0f;
+// Rangos de controles de sintesis.
+constexpr float LFO_RATE_MIN_HZ = 0.00001f;
+constexpr float LFO_RATE_MAX_HZ = 10.0f;
+constexpr float VCO_BASE_MIN_HZ = 10.0f;
 constexpr float VCO_BASE_MAX_HZ = 4000.0f;
-constexpr float FM_DEPTH_MIN_PERCENT = -100.0f;
-constexpr float FM_DEPTH_MAX_PERCENT = 240.0f;
 constexpr float VCA_LEVEL_MAX = 0.5f;
-constexpr float SAMPLE_LEVEL_MAX = 1.0f;
-constexpr float SAMPLE_LEVEL_DEADZONE = 0.02f;
-constexpr float SAMPLE_TEMPO_MIN = 0.6f;
-constexpr float SAMPLE_TEMPO_MAX = 1.15f;
+constexpr float SAMPLE_TEMPO_MIN = 0.5f;
+constexpr float SAMPLE_TEMPO_MAX = 1.5f;
+constexpr float SAMPLE_TEMPO_CENTER_DEADZONE = 0.012f;
 constexpr float VCA_HARD_MUTE_POT_NORM = 0.08f;
-constexpr float SAMPLE_HARD_MUTE_POT_NORM = 0.08f;
 
 // Voz/timbre tipo dub analogo.
 constexpr float OUTPUT_GAIN = 0.30f;
@@ -108,16 +104,14 @@ constexpr float DELAY_TIME_MIN_MS = 60.0f;
 constexpr int DELAY_SAMPLE_RATE = 7000;
 constexpr int DELAY_BUFFER_SAMPLES = static_cast<int>(DELAY_SAMPLE_RATE * DELAY_TIME_MS / 1000.0f);
 constexpr float DELAY_FEEDBACK_MIN = 0.0f;
-constexpr float DELAY_FEEDBACK_MAX = 0.78f;
+constexpr float DELAY_FEEDBACK_MAX = 1.0f;
 constexpr float DELAY_MIX = 0.32f;
 constexpr float DELAY_WET_TRIM = 0.85f;
 constexpr float DELAY_INPUT_SEND = 0.70f;
 constexpr float DELAY_FEEDBACK_DARKEN_ALPHA = 0.12f;
-constexpr float DELAY_OFF_FEEDBACK_NORM = 0.03f;
 constexpr float DELAY_OFF_TIME_NORM = 0.02f;
 constexpr bool SYNTH_DELAY_ENABLED = true;
-constexpr float SYNTH_PATH_TRIM = 0.86f;
-constexpr float SAMPLE_PATH_TRIM = 0.80f;
+constexpr float MIX_PATH_TRIM = 0.86f;
 constexpr float MIX_PEAK_GUARD = 0.92f;
 
 // Envelope para trigger manual.
@@ -125,7 +119,7 @@ constexpr float ENV_ATTACK_MS = 1.0f;
 constexpr float ENV_DECAY_MS = 10000.0f;
 constexpr float ENV_SUSTAIN_LEVEL = 1.0f;
 constexpr float ENV_SUSTAIN_MS = 10000.0f;
-constexpr float ENV_RELEASE_MIN_MS = 1.0f;
+constexpr float ENV_RELEASE_MIN_MS = 0.1f;
 constexpr float ENV_RELEASE_MAX_MS = 10000.0f;
 
 // Limpieza de salida.
@@ -139,7 +133,7 @@ constexpr float VCA_AUDIO_TAPER = 1.6f;
 constexpr uint8_t BUTTON_EVENT_QUEUE_CAPACITY = 16;
 
 float carrierPhase = 0.0f;
-float lfoPhase = 0.0f;
+double lfoPhase = 0.0;
 float vcoToneState = 0.0f;
 float fmHzSmoothed = 440.0f;
 float delayFeedbackFiltered = 0.0f;
@@ -169,6 +163,7 @@ float potVcaLevel = 0.5f;
 float potDelayFeedbackNorm = 0.3f;
 float potSampleLevelNorm = 0.5f;
 float potSampleTempoNorm = 0.5f;
+portMUX_TYPE controlMux = portMUX_INITIALIZER_UNLOCKED;
 float smoothedDelayTimeNorm = 0.5f;
 float smoothedEnvReleaseNorm = 0.5f;
 float smoothedVcoBaseNorm = 0.5f;
@@ -230,8 +225,8 @@ bool greenStableState = HIGH;
 uint32_t greenLastChangeMs = 0;
 uint32_t greenPressedStartMs = 0;
 bool greenLongPressLatched = false;
-uint32_t bluePressedStartMs = 0;
-bool blueLongPressLatched = false;
+uint32_t redPressedStartMs = 0;
+bool redLongPressLatched = false;
 
 bool sdInitialized = false;
 File samplePlaybackFile;
@@ -248,6 +243,14 @@ uint16_t sampleMetaBits = 0;
 uint32_t sampleMetaRateHz = 0;
 uint32_t sampleMetaDataOffset = 0;
 uint32_t sampleMetaDataBytes = 0;
+float sampleMetaGain = 1.0f;
+File sampleAnalysisFile;
+bool sampleAnalysisPending = false;
+uint32_t sampleAnalysisBytesRemaining = 0;
+uint32_t sampleAnalysisFrames = 0;
+uint32_t sampleAnalysisPeak = 0;
+uint64_t sampleAnalysisEnergy = 0;
+float samplePlaybackGain = 1.0f;
 uint8_t samplePlaybackReadBuffer[SAMPLE_SD_BLOCK_BYTES] = {};
 uint16_t samplePlaybackReadPos = 0;
 uint16_t samplePlaybackReadValid = 0;
@@ -304,9 +307,37 @@ float mapLinear(float normalized, float minValue, float maxValue) {
   return minValue + clampf(normalized, 0.0f, 1.0f) * (maxValue - minValue);
 }
 
-float mapSampleLevelLinear(float potNorm) {
-  float x = (potNorm - SAMPLE_LEVEL_DEADZONE) / (1.0f - SAMPLE_LEVEL_DEADZONE);
-  return clampf(x, 0.0f, 1.0f);
+float mapControlCurve(float normalized, float minValue, float maxValue, uint8_t power) {
+  float x = clampf(normalized, 0.0f, 1.0f);
+  float curved = x;
+  for (uint8_t i = 1; i < power; ++i) {
+    curved *= x;
+  }
+  return mapLinear(curved, minValue, maxValue);
+}
+
+float mapSampleTempo(float normalized) {
+  float x = clampf(normalized, 0.0f, 1.0f);
+  float low = 0.5f - SAMPLE_TEMPO_CENTER_DEADZONE;
+  float high = 0.5f + SAMPLE_TEMPO_CENTER_DEADZONE;
+  if (x < low) {
+    return mapLinear(x / low, SAMPLE_TEMPO_MIN, 1.0f);
+  }
+  if (x > high) {
+    return mapLinear((x - high) / (1.0f - high), 1.0f, SAMPLE_TEMPO_MAX);
+  }
+  return 1.0f;
+}
+
+float normalizePot(float raw) {
+  float normalized = clampf(raw / 4095.0f, 0.0f, 1.0f);
+  if (normalized <= POT_NORMALIZED_DEADBAND) {
+    return 0.0f;
+  }
+  if (normalized >= 1.0f - POT_NORMALIZED_DEADBAND) {
+    return 1.0f;
+  }
+  return normalized;
 }
 
 float cubicHermite(float p0, float p1, float p2, float p3, float t) {
@@ -386,6 +417,9 @@ void processButtonEvents() {
 
 float smoothParamAdaptive(float current, float target) {
   float delta = fabsf(target - current);
+  if (delta < 0.00001f) {
+    return target;
+  }
   float alpha = PARAM_SMOOTH_ALPHA + clampf(delta * 0.06f, 0.0f, PARAM_ALPHA_BOOST_MAX);
   float step = (target - current) * alpha;
   step = clampf(step, -PARAM_MAX_STEP_PER_SAMPLE, PARAM_MAX_STEP_PER_SAMPLE);
@@ -394,10 +428,13 @@ float smoothParamAdaptive(float current, float target) {
 
 // Convierte la lectura normalizada del pot de volumen al rango [0..1] util real,
 // compensando offset de hardware y aplicando una curva tipo audio-taper.
-float mapVcaPotToGain(float potNorm) {
+float mapVolumePotToLevel(float potNorm) {
+  if (potNorm <= VCA_HARD_MUTE_POT_NORM) {
+    return 0.0f;
+  }
   float remapped = (potNorm - VCA_POT_MIN_NORM) / (VCA_POT_MAX_NORM - VCA_POT_MIN_NORM);
   remapped = clampf(remapped, 0.0f, 1.0f);
-  return powf(remapped, VCA_AUDIO_TAPER);
+  return powf(remapped, VCA_AUDIO_TAPER) * VCA_LEVEL_MAX;
 }
 
 float computeLfoValue(float phaseNorm, float phaseRad, LfoWaveform waveform) {
@@ -508,13 +545,12 @@ int readMuxRaw(uint8_t channel) {
   return static_cast<int>(sum / MUX_AVG_SAMPLES);
 }
 
-float readSmoothedNormalized(uint8_t channel, float& rawSmooth) {
-  float previousNormalized = clampf(rawSmooth / 4095.0f, 0.0f, 1.0f);
+float readSmoothedNormalized(uint8_t channel, float& rawSmooth, float previousNormalized) {
   rawSmooth += POT_SMOOTH_ALPHA * (readMuxRaw(channel) - rawSmooth);
-  float normalized = clampf(rawSmooth / 4095.0f, 0.0f, 1.0f);
-  if (fabsf(normalized - previousNormalized) < POT_NORMALIZED_DEADBAND) {
-    normalized = previousNormalized;
-    rawSmooth = normalized * 4095.0f;
+  float normalized = normalizePot(rawSmooth);
+  if (normalized != 0.0f && normalized != 1.0f &&
+      fabsf(normalized - previousNormalized) < POT_NORMALIZED_DEADBAND) {
+    return previousNormalized;
   }
   return normalized;
 }
@@ -597,7 +633,66 @@ bool parseWavHeader(File &f, uint8_t &channels, uint32_t &rateHz, uint16_t &bits
          ((channels == 1) || (channels == 2)) && (bitsPerSample == 16);
 }
 
+int16_t decodePcm16Mono(const uint8_t *frame, uint8_t channels) {
+  int16_t left = static_cast<int16_t>(static_cast<uint16_t>(frame[0]) |
+                                      (static_cast<uint16_t>(frame[1]) << 8));
+  if (channels == 1) {
+    return left;
+  }
+  int16_t right = static_cast<int16_t>(static_cast<uint16_t>(frame[2]) |
+                                       (static_cast<uint16_t>(frame[3]) << 8));
+  return static_cast<int16_t>((static_cast<int32_t>(left) + static_cast<int32_t>(right)) / 2);
+}
+
+float calculateSampleGain(uint64_t energy, uint32_t frames, uint32_t peak) {
+  if (frames == 0 || peak == 0) {
+    return 1.0f;
+  }
+  float rms = sqrtf(static_cast<float>(energy) / static_cast<float>(frames));
+  return fminf(SAMPLE_TARGET_RMS * 32768.0f / rms, 32768.0f / static_cast<float>(peak));
+}
+
+void analyzeSampleBlock() {
+  uint8_t buffer[SAMPLE_ANALYSIS_BLOCK_BYTES];
+  uint32_t bytesToRead = sampleAnalysisBytesRemaining < SAMPLE_ANALYSIS_BLOCK_BYTES
+      ? sampleAnalysisBytesRemaining : SAMPLE_ANALYSIS_BLOCK_BYTES;
+  if (bytesToRead > 0) {
+    size_t bytesRead = sampleAnalysisFile.read(buffer, bytesToRead);
+    if (bytesRead != bytesToRead) {
+      Serial.println("Sample level analysis failed: incomplete WAV data");
+      sampleAnalysisFile.close();
+      sampleAnalysisPending = false;
+      sampleMetaReady = false;
+      sampleStartRequest = false;
+      return;
+    }
+
+    uint8_t frameBytes = sampleMetaChannels * 2;
+    for (uint32_t i = 0; i < bytesToRead; i += frameBytes) {
+      int32_t sample = decodePcm16Mono(buffer + i, sampleMetaChannels);
+      uint32_t magnitude = static_cast<uint32_t>(sample < 0 ? -sample : sample);
+      if (magnitude > sampleAnalysisPeak) {
+        sampleAnalysisPeak = magnitude;
+      }
+      sampleAnalysisEnergy += static_cast<uint64_t>(sample * sample);
+      ++sampleAnalysisFrames;
+    }
+    sampleAnalysisBytesRemaining -= bytesToRead;
+  }
+
+  if (sampleAnalysisBytesRemaining == 0) {
+    sampleMetaGain = calculateSampleGain(sampleAnalysisEnergy, sampleAnalysisFrames, sampleAnalysisPeak);
+    sampleAnalysisFile.close();
+    sampleAnalysisPending = false;
+  }
+}
+
 bool prepareSampleMetadata() {
+  if (sampleAnalysisFile) {
+    sampleAnalysisFile.close();
+  }
+  sampleAnalysisPending = false;
+  sampleMetaReady = false;
   if (!sdInitialized && !initSdCard()) {
     return false;
   }
@@ -625,10 +720,13 @@ bool prepareSampleMetadata() {
   uint32_t dataBytes = 0;
   bool valid = parseWavHeader(f, channels, rateHz, bitsPerSample, dataBytes);
   uint32_t dataOffset = static_cast<uint32_t>(f.position());
-  f.close();
 
-  if (!valid || bitsPerSample != 16 || (channels != 1 && channels != 2) || rateHz != static_cast<uint32_t>(SAMPLE_RATE)) {
-    sampleMetaReady = false;
+  if (!valid || bitsPerSample != 16 || (channels != 1 && channels != 2) ||
+      rateHz != static_cast<uint32_t>(SAMPLE_RATE) ||
+      dataOffset > f.size() || dataBytes > f.size() - dataOffset ||
+      dataBytes % (channels * 2) != 0) {
+    Serial.println("Sample metadata invalid or WAV data incomplete");
+    f.close();
     return false;
   }
 
@@ -638,6 +736,13 @@ bool prepareSampleMetadata() {
   sampleMetaRateHz = rateHz;
   sampleMetaDataOffset = dataOffset;
   sampleMetaDataBytes = dataBytes;
+  sampleMetaGain = 1.0f;
+  sampleAnalysisFile = f;
+  sampleAnalysisBytesRemaining = dataBytes;
+  sampleAnalysisFrames = 0;
+  sampleAnalysisPeak = 0;
+  sampleAnalysisEnergy = 0;
+  sampleAnalysisPending = true;
   sampleMetaReady = true;
   return true;
 }
@@ -765,6 +870,7 @@ void stopSamplePlayback() {
   samplePlaybackChannels = 0;
   samplePlaybackBits = 0;
   samplePlaybackRateHz = 0;
+  samplePlaybackGain = 1.0f;
   samplePlaybackDataBytesRemaining = 0;
   samplePlaybackPath = "";
   samplePlaybackReadPos = 0;
@@ -854,17 +960,14 @@ bool startSamplePlaybackFromSd() {
   }
   sdInitialized = true;
 
-  if (!sampleMetaReady) {
-    if (!prepareSampleMetadata()) {
-      return false;
-    }
+  if (!sampleMetaReady || sampleAnalysisPending) {
+    Serial.println("Sample is not ready");
+    return false;
   }
-
   if (samplePreferredPath.length() == 0 || !SD.exists(samplePreferredPath)) {
     sampleMetaReady = false;
-    if (!prepareSampleMetadata()) {
-      return false;
-    }
+    Serial.println("Selected sample is no longer available");
+    return false;
   }
 
   stopSamplePlayback();
@@ -885,6 +988,7 @@ bool startSamplePlaybackFromSd() {
   samplePlaybackChannels = sampleMetaChannels;
   samplePlaybackBits = sampleMetaBits;
   samplePlaybackRateHz = sampleMetaRateHz;
+  samplePlaybackGain = sampleMetaGain;
   samplePlaybackDataBytesRemaining = sampleMetaDataBytes;
   samplePlaybackPath = samplePreferredPath;
   samplePlaybackReadPos = 0;
@@ -921,48 +1025,17 @@ bool decodeNextSampleFromFile(int16_t &monoPcm) {
     return false;
   }
 
-  if (samplePlaybackChannels == 1) {
-    if (samplePlaybackDataBytesRemaining < 2) {
-      samplePlaybackFeeding = false;
-      if (samplePlaybackFile) {
-        samplePlaybackFile.close();
-      }
-      return false;
+  uint8_t frameBytes = samplePlaybackChannels * 2;
+  uint8_t frame[4] = {};
+  if (samplePlaybackDataBytesRemaining < frameBytes || !readSamplePlaybackBytes(frame, frameBytes)) {
+    samplePlaybackFeeding = false;
+    if (samplePlaybackFile) {
+      samplePlaybackFile.close();
     }
-    uint8_t monoBytes[2] = {0, 0};
-    if (!readSamplePlaybackBytes(monoBytes, 2)) {
-      samplePlaybackFeeding = false;
-      if (samplePlaybackFile) {
-        samplePlaybackFile.close();
-      }
-      return false;
-    }
-    monoPcm = static_cast<int16_t>(static_cast<uint16_t>(monoBytes[0]) |
-                                   (static_cast<uint16_t>(monoBytes[1]) << 8));
-    samplePlaybackDataBytesRemaining -= 2;
-  } else {
-    if (samplePlaybackDataBytesRemaining < 4) {
-      samplePlaybackFeeding = false;
-      if (samplePlaybackFile) {
-        samplePlaybackFile.close();
-      }
-      return false;
-    }
-    uint8_t stereoBytes[4] = {0, 0, 0, 0};
-    if (!readSamplePlaybackBytes(stereoBytes, 4)) {
-      samplePlaybackFeeding = false;
-      if (samplePlaybackFile) {
-        samplePlaybackFile.close();
-      }
-      return false;
-    }
-    int16_t left = static_cast<int16_t>(static_cast<uint16_t>(stereoBytes[0]) |
-                                        (static_cast<uint16_t>(stereoBytes[1]) << 8));
-    int16_t right = static_cast<int16_t>(static_cast<uint16_t>(stereoBytes[2]) |
-                                         (static_cast<uint16_t>(stereoBytes[3]) << 8));
-    samplePlaybackDataBytesRemaining -= 4;
-    monoPcm = static_cast<int16_t>((static_cast<int32_t>(left) + static_cast<int32_t>(right)) / 2);
+    return false;
   }
+  monoPcm = decodePcm16Mono(frame, samplePlaybackChannels);
+  samplePlaybackDataBytesRemaining -= frameBytes;
 
   if (samplePlaybackDataBytesRemaining == 0) {
     samplePlaybackFeeding = false;
@@ -978,32 +1051,39 @@ void sampleStreamTask(void *param) {
   while (true) {
     if (sampleNextRequest) {
       sampleNextRequest = false;
-      (void)selectNextSampleFromSd();
+      if (!selectNextSampleFromSd()) {
+        Serial.println("Failed to select next sample");
+      }
     }
 
     if (sampleStartRequest) {
-      sampleStartRequest = false;
-      (void)startSamplePlaybackFromSd();
-    }
-
-    if (!samplePlaybackActive || !samplePlaybackFeeding) {
-      vTaskDelay(pdMS_TO_TICKS(8));
-      continue;
-    }
-
-    if (sampleRingFree() < SAMPLE_RING_LOW_WATER) {
-      vTaskDelay(pdMS_TO_TICKS(1));
-      continue;
-    }
-
-    while (sampleRingFree() > 0 && samplePlaybackFeeding) {
-      int16_t sampleMono = 0;
-      if (!decodeNextSampleFromFile(sampleMono)) {
-        break;
+      if (!sampleMetaReady && !prepareSampleMetadata()) {
+        sampleStartRequest = false;
+        Serial.println("Failed to prepare sample");
+      } else if (sampleMetaReady && !sampleAnalysisPending) {
+        sampleStartRequest = false;
+        if (!startSamplePlaybackFromSd()) {
+          Serial.println("Failed to start sample");
+        }
       }
-      if (!sampleRingPush(sampleMono)) {
-        break;
+    }
+
+    if (samplePlaybackActive && samplePlaybackFeeding && sampleRingFree() >= SAMPLE_RING_LOW_WATER) {
+      while (sampleRingFree() > 0 && samplePlaybackFeeding) {
+        int16_t sampleMono = 0;
+        if (!decodeNextSampleFromFile(sampleMono)) {
+          break;
+        }
+        if (!sampleRingPush(sampleMono)) {
+          break;
+        }
       }
+    }
+
+    if (sampleAnalysisPending &&
+        (!samplePlaybackActive || !samplePlaybackFeeding ||
+         sampleRingAvailable() >= SAMPLE_RING_LOW_WATER + SAMPLE_PREROLL_SAMPLES)) {
+      analyzeSampleBlock();
     }
 
     vTaskDelay(pdMS_TO_TICKS(1));
@@ -1023,15 +1103,27 @@ void controlScanTask(void *param) {
 
     // Escaneo completo por ciclo para evitar arrastre entre canales y
     // asegurar que cada perilla actualice su propio parametro en cada tick.
-    potDelayTimeNorm = readSmoothedNormalized(MUX_CH_DELAY_TIME, muxRawSmoothDelayTime);
-    potEnvReleaseNorm = readSmoothedNormalized(MUX_CH_ENV_RELEASE, muxRawSmoothEnvRelease);
-    potVcoBaseNorm = readSmoothedNormalized(MUX_CH_VCO_BASE, muxRawSmoothVcoBase);
-    potFmDepthNorm = readSmoothedNormalized(MUX_CH_FM_DEPTH, muxRawSmoothFmDepth);
-    potLfoRateNorm = readSmoothedNormalized(MUX_CH_LFO_RATE, muxRawSmoothLfoRate);
-    potVcaLevel = readSmoothedNormalized(MUX_CH_VCA_LEVEL, muxRawSmoothVcaLevel);
-    potDelayFeedbackNorm = readSmoothedNormalized(MUX_CH_DELAY_FEEDBACK, muxRawSmoothDelayFeedback);
-    potSampleLevelNorm = readSmoothedNormalized(MUX_CH_SAMPLE_LEVEL, muxRawSmoothSampleLevel);
-    potSampleTempoNorm = readSmoothedNormalized(MUX_CH_SAMPLE_TEMPO, muxRawSmoothSampleTempo);
+    float nextDelayTimeNorm = readSmoothedNormalized(MUX_CH_DELAY_TIME, muxRawSmoothDelayTime, potDelayTimeNorm);
+    float nextEnvReleaseNorm = readSmoothedNormalized(MUX_CH_ENV_RELEASE, muxRawSmoothEnvRelease, potEnvReleaseNorm);
+    float nextVcoBaseNorm = readSmoothedNormalized(MUX_CH_VCO_BASE, muxRawSmoothVcoBase, potVcoBaseNorm);
+    float nextFmDepthNorm = readSmoothedNormalized(MUX_CH_FM_DEPTH, muxRawSmoothFmDepth, potFmDepthNorm);
+    float nextLfoRateNorm = readSmoothedNormalized(MUX_CH_LFO_RATE, muxRawSmoothLfoRate, potLfoRateNorm);
+    float nextVcaLevel = readSmoothedNormalized(MUX_CH_VCA_LEVEL, muxRawSmoothVcaLevel, potVcaLevel);
+    float nextDelayFeedbackNorm = readSmoothedNormalized(MUX_CH_DELAY_FEEDBACK, muxRawSmoothDelayFeedback, potDelayFeedbackNorm);
+    float nextSampleLevelNorm = readSmoothedNormalized(MUX_CH_SAMPLE_LEVEL, muxRawSmoothSampleLevel, potSampleLevelNorm);
+    float nextSampleTempoNorm = readSmoothedNormalized(MUX_CH_SAMPLE_TEMPO, muxRawSmoothSampleTempo, potSampleTempoNorm);
+
+    portENTER_CRITICAL(&controlMux);
+    potDelayTimeNorm = nextDelayTimeNorm;
+    potEnvReleaseNorm = nextEnvReleaseNorm;
+    potVcoBaseNorm = nextVcoBaseNorm;
+    potFmDepthNorm = nextFmDepthNorm;
+    potLfoRateNorm = nextLfoRateNorm;
+    potVcaLevel = nextVcaLevel;
+    potDelayFeedbackNorm = nextDelayFeedbackNorm;
+    potSampleLevelNorm = nextSampleLevelNorm;
+    potSampleTempoNorm = nextSampleTempoNorm;
+    portEXIT_CRITICAL(&controlMux);
 
     controlLastMs = now;
   }
@@ -1063,10 +1155,7 @@ float getNextSamplePlaybackValue() {
     }
   }
 
-    float tempoRatio = clampf(
-      mapLinear(smoothedSampleTempoNorm, SAMPLE_TEMPO_MIN, SAMPLE_TEMPO_MAX),
-      SAMPLE_TEMPO_MIN,
-      SAMPLE_TEMPO_MAX);
+    float tempoRatio = mapSampleTempo(smoothedSampleTempoNorm);
     float sourceRateRatio = (samplePlaybackRateHz > 0)
       ? (static_cast<float>(samplePlaybackRateHz) / static_cast<float>(SAMPLE_RATE))
       : 1.0f;
@@ -1229,26 +1318,26 @@ void setup() {
   muxRawSmoothSampleLevel = static_cast<float>(readMuxRaw(MUX_CH_SAMPLE_LEVEL));
   muxRawSmoothSampleTempo = static_cast<float>(readMuxRaw(MUX_CH_SAMPLE_TEMPO));
 
-  potDelayTimeNorm = clampf(muxRawSmoothDelayTime / 4095.0f, 0.0f, 1.0f);
-  potEnvReleaseNorm = clampf(muxRawSmoothEnvRelease / 4095.0f, 0.0f, 1.0f);
-  potVcoBaseNorm = clampf(muxRawSmoothVcoBase / 4095.0f, 0.0f, 1.0f);
-  potFmDepthNorm = clampf(muxRawSmoothFmDepth / 4095.0f, 0.0f, 1.0f);
-  potLfoRateNorm = clampf(muxRawSmoothLfoRate / 4095.0f, 0.0f, 1.0f);
-  potVcaLevel = clampf(muxRawSmoothVcaLevel / 4095.0f, 0.0f, 1.0f);
-  potDelayFeedbackNorm = clampf(muxRawSmoothDelayFeedback / 4095.0f, 0.0f, 1.0f);
-  potSampleLevelNorm = clampf(muxRawSmoothSampleLevel / 4095.0f, 0.0f, 1.0f);
-  potSampleTempoNorm = clampf(muxRawSmoothSampleTempo / 4095.0f, 0.0f, 1.0f);
+  potDelayTimeNorm = normalizePot(muxRawSmoothDelayTime);
+  potEnvReleaseNorm = normalizePot(muxRawSmoothEnvRelease);
+  potVcoBaseNorm = normalizePot(muxRawSmoothVcoBase);
+  potFmDepthNorm = normalizePot(muxRawSmoothFmDepth);
+  potLfoRateNorm = normalizePot(muxRawSmoothLfoRate);
+  potVcaLevel = normalizePot(muxRawSmoothVcaLevel);
+  potDelayFeedbackNorm = normalizePot(muxRawSmoothDelayFeedback);
+  potSampleLevelNorm = normalizePot(muxRawSmoothSampleLevel);
+  potSampleTempoNorm = normalizePot(muxRawSmoothSampleTempo);
 
   smoothedDelayTimeNorm = potDelayTimeNorm;
   smoothedEnvReleaseNorm = potEnvReleaseNorm;
   smoothedVcoBaseNorm = potVcoBaseNorm;
   smoothedFmDepthNorm = potFmDepthNorm;
   smoothedLfoRateNorm = potLfoRateNorm;
-  smoothedVcaLevel = potVcaLevel;
+  smoothedVcaLevel = mapVolumePotToLevel(potVcaLevel);
   smoothedDelayFeedbackNorm = potDelayFeedbackNorm;
-  smoothedSampleLevelNorm = potSampleLevelNorm;
+  smoothedSampleLevelNorm = mapVolumePotToLevel(potSampleLevelNorm);
   smoothedSampleTempoNorm = potSampleTempoNorm;
-  fmHzSmoothed = mapLinear(smoothedVcoBaseNorm, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ);
+  fmHzSmoothed = mapControlCurve(smoothedVcoBaseNorm, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ, 2);
 
   setupI2S();
   sdInitialized = initSdCard();
@@ -1270,7 +1359,7 @@ void setup() {
                           &controlTaskHandle,
                           0);
 
-  Serial.println("Synth_tone_test: VCV FM siren (I4=LFO Hz, I3=FM %, I2=VCO Hz, C0/S0=delay time, C6/S6=delay feedback, I5=volume, I7=sample level, I8=sample tempo, red=waveform, white=auto/manual, blue=tap trigger + long-press start-point, green=play SD WAV)");
+  Serial.println("Synth_tone_test: VCV FM siren (I4=LFO Hz, I3=FM %, I2=VCO Hz, C0/S0=delay time, C6/S6=delay feedback, I5=volume, I7=sample level, I8=sample tempo, blue=waveform, white=auto/manual, red=trigger + long-press start-point, green=play SD WAV)");
   if (sdInitialized) {
     Serial.println("SD ready");
   } else {
@@ -1292,9 +1381,19 @@ void loop() {
     redStableState = redReading;
     suppressControlUntilMs = now + BUTTON_CONTROL_SUPPRESS_MS;
     if (redStableState == LOW) {
-      (void)enqueueButtonEvent(ButtonEventType::CycleWaveform);
+      redPressedStartMs = now;
+      redLongPressLatched = false;
+    } else {
+      if (redLongPressLatched) {
+        (void)enqueueButtonEvent(ButtonEventType::CycleLfoStartPoint);
+      }
+      redLongPressLatched = false;
     }
   }
+  if (redStableState == LOW && !redLongPressLatched && (now - redPressedStartMs >= RED_LONG_PRESS_MS)) {
+    redLongPressLatched = true;
+  }
+  manualGateHeld = (redStableState == LOW);
 
   bool whiteReading = digitalRead(BTN_WHITE_PIN);
   if (whiteReading != whiteLastReading) {
@@ -1334,19 +1433,9 @@ void loop() {
     blueStableState = blueReading;
     suppressControlUntilMs = now + BUTTON_CONTROL_SUPPRESS_MS;
     if (blueStableState == LOW) {
-      bluePressedStartMs = now;
-      blueLongPressLatched = false;
-    } else {
-      if (blueLongPressLatched) {
-        (void)enqueueButtonEvent(ButtonEventType::CycleLfoStartPoint);
-      }
-      blueLongPressLatched = false;
+      (void)enqueueButtonEvent(ButtonEventType::CycleWaveform);
     }
   }
-  if (blueStableState == LOW && !blueLongPressLatched && (now - bluePressedStartMs >= BLUE_LONG_PRESS_MS)) {
-    blueLongPressLatched = true;
-  }
-  manualGateHeld = (blueStableState == LOW);
 
   bool greenReading = digitalRead(BTN_GREEN_PIN);
   if (greenReading != greenLastReading) {
@@ -1396,13 +1485,19 @@ void loop() {
   }
   manualGateHeldPrev = manualGateHeld;
 
+  portENTER_CRITICAL(&controlMux);
   float targetDelayTimeNorm = potDelayTimeNorm;
   float targetEnvReleaseNorm = potEnvReleaseNorm;
   float targetVcoBaseNorm = potVcoBaseNorm;
   float targetFmDepthNorm = potFmDepthNorm;
   float targetLfoRateNorm = potLfoRateNorm;
-  bool vcaHardMute = (potVcaLevel <= VCA_HARD_MUTE_POT_NORM);
-  bool sampleHardMute = (potSampleLevelNorm <= SAMPLE_HARD_MUTE_POT_NORM);
+  float vcaPotNorm = potVcaLevel;
+  float samplePotNorm = potSampleLevelNorm;
+  float targetDelayFeedbackNorm = potDelayFeedbackNorm;
+  float targetSampleTempoNorm = potSampleTempoNorm;
+  portEXIT_CRITICAL(&controlMux);
+  bool vcaHardMute = (vcaPotNorm <= VCA_HARD_MUTE_POT_NORM);
+  bool sampleHardMute = (samplePotNorm <= VCA_HARD_MUTE_POT_NORM);
   static bool prevVcaHardMute = true;
   static bool prevSampleHardMute = true;
   if (vcaHardMute && !prevVcaHardMute) {
@@ -1420,13 +1515,10 @@ void loop() {
   }
   prevVcaHardMute = vcaHardMute;
   prevSampleHardMute = sampleHardMute;
-  float targetVcaLevel = vcaHardMute ? 0.0f : (mapVcaPotToGain(potVcaLevel) * VCA_LEVEL_MAX);
-  float targetDelayFeedbackNorm = potDelayFeedbackNorm;
-  float targetSampleLevelNorm = sampleHardMute ? 0.0f : (mapSampleLevelLinear(potSampleLevelNorm) * SAMPLE_LEVEL_MAX);
-  float targetSampleTempoNorm = potSampleTempoNorm;
+  float targetVcaLevel = mapVolumePotToLevel(vcaPotNorm);
+  float targetSampleLevelNorm = mapVolumePotToLevel(samplePotNorm);
   float targetGateLevel = (autoMode || envelopeStage != EnvelopeStage::Idle) ? 1.0f : 0.0f;
   bool delayBypassed = !SYNTH_DELAY_ENABLED ||
-      targetDelayFeedbackNorm <= DELAY_OFF_FEEDBACK_NORM ||
       targetDelayTimeNorm <= DELAY_OFF_TIME_NORM;
   static bool delayBypassedPrev = true;
   if (delayBypassed && !delayBypassedPrev) {
@@ -1455,7 +1547,7 @@ void loop() {
     } else {
       float attackSamples = fmaxf(ENV_ATTACK_MS * SAMPLE_RATE / 1000.0f, 1.0f);
       float decaySamples = fmaxf(ENV_DECAY_MS * SAMPLE_RATE / 1000.0f, 1.0f);
-      float releaseMs = mapLinear(smoothedEnvReleaseNorm, ENV_RELEASE_MIN_MS, ENV_RELEASE_MAX_MS);
+      float releaseMs = mapControlCurve(smoothedEnvReleaseNorm, ENV_RELEASE_MIN_MS, ENV_RELEASE_MAX_MS, 3);
       float releaseSamples = fmaxf(releaseMs * SAMPLE_RATE / 1000.0f, 1.0f);
 
       switch (envelopeStage) {
@@ -1492,17 +1584,16 @@ void loop() {
       envelopeLevel = clampf(envelopeLevel, 0.0f, 1.0f);
     }
 
-    float currentVcoBaseHz = mapLinear(smoothedVcoBaseNorm, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ);
-    float currentLfoRateHz = mapLinear(smoothedLfoRateNorm, LFO_RATE_MIN_HZ, LFO_RATE_MAX_HZ);
-    float currentFmDepthPercent = mapLinear(smoothedFmDepthNorm, FM_DEPTH_MIN_PERCENT, FM_DEPTH_MAX_PERCENT) * 0.01f;
+    float currentVcoBaseHz = mapControlCurve(smoothedVcoBaseNorm, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ, 2);
+    float currentLfoRateHz = mapControlCurve(smoothedLfoRateNorm, LFO_RATE_MIN_HZ, LFO_RATE_MAX_HZ, 4);
+    float currentFmDepth = clampf(smoothedFmDepthNorm, 0.0f, 1.0f);
 
     // LFO configurable (sierra descendente, seno o sierra ascendente) hacia FM del VCO.
-    float lfoPhaseNorm = lfoPhase / TWO_PI;
-    float lfoValue = computeLfoValue(lfoPhaseNorm, lfoPhase, lfoWaveform);
-    float maxFmDepthHz = fminf(currentVcoBaseHz - VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ - currentVcoBaseHz);
-    maxFmDepthHz = clampf(maxFmDepthHz, 0.0f, VCO_BASE_MAX_HZ - VCO_BASE_MIN_HZ);
-    float currentFmDepthHz = maxFmDepthHz * currentFmDepthPercent;
-    float frequencyTarget = clampf(currentVcoBaseHz + lfoValue * currentFmDepthHz, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ);
+    float lfoPhaseRad = static_cast<float>(lfoPhase);
+    float lfoPhaseNorm = lfoPhaseRad / TWO_PI;
+    float lfoValue = computeLfoValue(lfoPhaseNorm, lfoPhaseRad, lfoWaveform);
+    float currentFmDepthHz = (VCO_BASE_MAX_HZ - currentVcoBaseHz) * currentFmDepth;
+    float frequencyTarget = clampf(currentVcoBaseHz + (lfoValue + 1.0f) * 0.5f * currentFmDepthHz, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ);
     fmHzSmoothed += (frequencyTarget - fmHzSmoothed) * FM_SLEW_ALPHA;
     float frequency = clampf(fmHzSmoothed, VCO_BASE_MIN_HZ, VCO_BASE_MAX_HZ);
 
@@ -1553,7 +1644,7 @@ void loop() {
     if (sampleLevel <= 0.0002f) {
       sampleLevel = 0.0f;
     }
-    float sdSample = getNextSamplePlaybackValue() * SAMPLE_MIX_GAIN * sampleLevel;
+    float sdSample = getNextSamplePlaybackValue() * samplePlaybackGain * OUTPUT_GAIN * sampleLevel;
 
     // Ruta de sirena limpia: mantener linealidad y headroom.
     float dcBlocked = synthSample - dcBlockX1 + DC_BLOCK_R * dcBlockY1;
@@ -1562,14 +1653,11 @@ void loop() {
     outputLpState += (dcBlocked - outputLpState) * OUTPUT_LP_ALPHA;
 
     float synthOut = outputLpState * smoothedVcaLevel;
-    synthOut *= SYNTH_PATH_TRIM;
+    synthOut *= MIX_PATH_TRIM;
     if (vcaHardMute || smoothedVcaLevel <= 0.0002f) {
       synthOut = 0.0f;
     }
-    if (samplePlaybackActive) {
-      synthOut *= 0.82f;
-    }
-    sdSample *= SAMPLE_PATH_TRIM;
+    sdSample *= MIX_PATH_TRIM;
     float mixed = synthOut + sdSample;
     float mixedAbs = fabsf(mixed);
     if (mixedAbs > MIX_PEAK_GUARD) {
@@ -1586,7 +1674,8 @@ void loop() {
       carrierPhase -= TWO_PI;
     }
 
-    lfoPhase += TWO_PI * currentLfoRateHz / SAMPLE_RATE;
+    // Double evita que el incremento se pierda por precision a velocidades muy bajas.
+    lfoPhase += static_cast<double>(TWO_PI * currentLfoRateHz / SAMPLE_RATE);
     if (lfoPhase >= TWO_PI) {
       lfoPhase -= TWO_PI;
     }

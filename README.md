@@ -25,10 +25,10 @@ Adicionalmente:
 
 Implementado y vigente:
 - Modo AUTO/MANUAL con envelope en manual.
-- Boton azul:
-  - toque simple: trigger manual
+- Boton rojo:
+  - mantener pulsado: trigger/gate manual
   - pulsacion larga (2 s) y soltar: ciclo del punto de inicio del LFO
-- Boton rojo: ciclo de forma de onda del LFO.
+- Boton azul: ciclo de forma de onda del LFO.
 - Boton blanco: cambio AUTO/MANUAL.
 - Boton verde: inicio de sample WAV desde SD.
 
@@ -74,7 +74,7 @@ Canales usados:
 - I4/C4: frecuencia LFO
 - I5/C5: volumen final
 - I6/C6: feedback delay
-- I7/C7: volumen de sample (ganancia lineal con cero real)
+- I7/C7: volumen de sample (misma curva que I5)
 - I8/C8: tempo de sample (centro = velocidad original)
 
 ### Botones (INPUT_PULLUP)
@@ -92,38 +92,62 @@ Canales usados:
 ## 5) Controles de usuario
 
 - Rojo:
-  - Cicla formas LFO: saw down -> sine -> saw up -> square
+  - MANUAL: trigger/gate de la sirena mientras se mantiene pulsado
+  - Pulsacion larga (2 s) + soltar: cambia punto de inicio del LFO
 - Blanco:
   - Alterna AUTO/MANUAL
 - Azul:
-  - MANUAL: trigger/gate de la sirena
-  - Pulsacion larga + soltar: cambia punto de inicio del LFO
+  - Cicla formas LFO: saw down -> sine -> saw up -> square
 - Verde:
   - Toque corto: dispara reproduccion del sample WAV seleccionado.
     Si el sample ya estaba sonando, vuelve a iniciar desde el comienzo (retrigger).
   - Pulsacion larga (2 s) y soltar: cambia al siguiente sample WAV en SD.
 
 Control de balance synth/sample:
-- La perilla en I7/C7 ajusta volumen de sample con respuesta lineal.
-- Minimo de I7/C7 = 0 real (silencio de sample).
+- Las perillas I5/C5 e I7/C7 usan la misma curva y zona de silencio. La
+  sirena no baja automaticamente al reproducir un sample.
+- Cada WAV se analiza completo al seleccionarlo. Se aplica una ganancia fija
+  segun su nivel RMS, buscando acercarlo al de la sirena y sin comprimir su
+  dinamica. La ganancia se limita para que sus picos no superen la escala
+  original; por eso un WAV con picos altos y partes muy bajas puede seguir
+  sonando mas suave. Un archivo silencioso permanece silencioso.
+- El analisis se ejecuta en segundo plano y prioriza el buffer de reproduccion.
+  Si se dispara antes de que termine, el sample espera; los archivos largos
+  pueden tardar mas. La ganancia calculada se reutiliza hasta cambiar de WAV.
+- El timbre, la frecuencia, los filtros, el delay y el contenido de cada WAV
+  influyen en el volumen percibido; no se garantiza una igualdad exacta.
 - La perilla en I8/C8 ajusta tempo del sample:
   - Centro: tempo original.
   - Izquierda: mas lento.
   - Derecha: mas rapido.
 
-Tabla simple de impacto por perilla:
+Rangos nominales de las perillas:
 
-| Perilla | Parametro | Impacto sonoro | Ejemplo rapido |
+| Perilla | Parametro | Rango | Respuesta |
 | --- | --- | --- | --- |
-| I0/C0 | Tiempo de delay | Separa mas o menos el eco de la fuente | Baja: slap corto, alta: eco largo |
-| I1/C1 | Release envelope | Extiende o acorta cola en modo MANUAL | Baja: corte seco, alta: cola larga |
-| I2/C2 | Frecuencia base VCO | Sube/baja tono base de sirena | Baja: grave, alta: agudo |
-| I3/C3 | Profundidad FM | Intensidad de modulacion de tono | Baja: casi limpio, alta: barrido agresivo |
-| I4/C4 | Frecuencia LFO | Velocidad de oscilacion principal | Baja: lenta, alta: rapida |
-| I5/C5 | Volumen final | Nivel general de salida | Baja: suave, alta: fuerte |
-| I6/C6 | Feedback delay | Cantidad de repeticiones del eco | Baja: pocas repeticiones, alta: cola densa |
-| I7/C7 | Volumen sample | Mezcla lineal del WAV, con cero real al minimo | Minimo: mute sample, maximo: sample dominante |
-| I8/C8 | Tempo sample | Cambia velocidad de reproduccion del WAV | Izq: lento, centro: original, der: rapido |
+| I0/C0 | Tiempo de delay | 60 a 1800 ms | Lineal; el delay se desactiva en el primer 2 % del recorrido |
+| I1/C1 | Release del envelope | 0,1 a 10000 ms | Curva cubica para ajustar con precision colas cortas; solo en MANUAL |
+| I2/C2 | Frecuencia base VCO | 10 a 4000 Hz | Curva cuadratica para ampliar el control de graves |
+| I3/C3 | Profundidad FM | 0 a 100 % | Lineal: sin modulacion hasta el barrido maximo hacia los agudos |
+| I4/C4 | Frecuencia LFO | 0,00001 a 10 Hz | Curva de cuarta potencia para ampliar el control de velocidades lentas |
+| I5/C5 | Volumen final | Ganancia 0 a 0,5 | Curva de volumen; silencio en el primer 8 % del recorrido |
+| I6/C6 | Feedback delay | 0 a 1 (0 a 100 %) | Lineal; al minimo queda una repeticion sin realimentacion |
+| I7/C7 | Volumen sample | Ganancia de control 0 a 0,5 | Misma curva y zona de silencio que I5; ademas se aplica la ganancia fija del WAV |
+| I8/C8 | Tempo sample | 0,5x a 1,5x | Lineal por tramos, con una pequena zona central a 1x |
+
+En I3, 0 % mantiene la frecuencia base de I2 y 100 % permite al LFO
+barrer desde esa frecuencia hasta 4000 Hz. Los valores intermedios amplian
+progresivamente el extremo agudo del barrido; la direccion instantanea depende
+de la forma y fase del LFO. Si I2 esta al maximo no queda margen para modular.
+
+El minimo de I4 corresponde a un ciclo de aproximadamente 27 horas y 47 minutos;
+la posicion central corresponde a unos 0,625 Hz. El release minimo de I1
+controla la caida del envelope al soltar el boton, no la duracion mientras se
+mantiene pulsado; el delay puede dejar repeticiones despues. Los graves mas
+bajos de I2 pueden atenuarse por los filtros de salida y los altavoces.
+Los rangos son nominales: el recorrido real depende del ADC y del hardware.
+Con feedback al 100 % las repeticiones pueden acumularse y saturar; bajar I6
+o desactivar el delay con I0 para detenerlas.
 
 ## 6) Arquitectura de audio
 
@@ -131,7 +155,8 @@ Ruta de sintetizador:
 - VCO cuadrado (con PolyBLEP) -> VCA -> delay -> procesamiento final
 
 Ruta de sample:
-- SD -> parser WAV -> ring buffer -> salida sample con suavizado/fade
+- SD -> analisis RMS/pico y parser WAV -> ring buffer -> salida sample con
+  suavizado/fade y ganancia fija por archivo
 
 Mezcla:
 - Se suma salida synth + sample con control de ganancia y protecciones de headroom.
@@ -149,7 +174,8 @@ Estos parametros viven en src/main.cpp y son los mas sensibles para ajustar limp
 - SAMPLE_RING_CAPACITY
 - SAMPLE_RING_LOW_WATER
 - SAMPLE_PREROLL_SAMPLES
-- SAMPLE_MIX_GAIN
+- SAMPLE_TARGET_RMS
+- OUTPUT_GAIN
 - SAMPLE_OUTPUT_SMOOTH_ALPHA
 - SAMPLE_OUTPUT_SLEW_MAX
 
@@ -157,6 +183,11 @@ Respuesta de controles:
 - El firmware usa suavizado adaptativo en perillas: respuesta mas rapida cuando el
   cambio de valor es grande y suavizado mas fino en micro-ajustes para evitar
   zipper noise.
+- La lectura suavizada sigue acumulandose dentro de la zona muerta, y los
+  extremos se ajustan a 0 y 100 % para facilitar el acceso a los limites.
+- Cada canal se lee y suaviza por separado; el audio recibe una instantanea
+  sincronizada de las perillas. El tiempo de asentamiento y las lecturas
+  descartadas reducen el arrastre entre canales del MUX.
 
 Si se ajustan, hacerlo con pruebas A/B cortas y manteniendo build estable en RAM.
 
@@ -173,6 +204,11 @@ Compilar:
 ```powershell
 pio run
 ```
+
+El firmware utiliza el driver I2S heredado y se ha compilado con la plataforma
+`espressif32` 6.12.0. La version 9.0.0 no incluye el encabezado
+`driver/i2s.h` requerido por este proyecto. Si aparece ese error, fijar
+`platform = espressif32@6.12.0` en `platformio.ini` antes de compilar.
 
 Subir (ejemplo COM3):
 
